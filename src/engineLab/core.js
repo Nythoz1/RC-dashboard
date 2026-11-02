@@ -429,7 +429,7 @@ let watchCut=false;
 function setWatch(n){const was=st.watch;st.watch=n;$('tWatch').value=String(n);$('watch').hidden=!n;
   if(n&&!was){watchCut=st.cut;if(!st.cut)setCut(true);}
   if(!n&&was){if(!watchCut)setCut(false);animCam(HOME.tgt,HOME.pos);return;}
-  if(n){const x=X(n);animCam(new THREE.Vector3(x,2.7,-0.3),new THREE.Vector3(x+3.2,4.6,11.5),1.0);drawWatch(true);}}
+  if(n){const x=X(n);animCam(new THREE.Vector3(x,3.4,-0.3),new THREE.Vector3(x+2.4,4.2,8.2),1.0);drawWatch(true);}}
 $('tWatch').onchange=e=>setWatch(+e.target.value);
 function setCut(v){if(!v&&st.watch){st.watch=0;$('tWatch').value='0';$('watch').hidden=true;}st.cut=v;$('tCut').classList.toggle('on',v);$('tCut').setAttribute('aria-pressed',v);applyMats();refreshLabels();}
 function setFlow(v){st.flow=v;$('tFlow').classList.toggle('on',v);$('tFlow').setAttribute('aria-pressed',v);}
