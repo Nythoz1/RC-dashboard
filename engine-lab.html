@@ -128,6 +128,18 @@ select{background:var(--raise);border:1px solid var(--line);border-radius:6px;pa
 .state{font:600 12px/1 var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
 .state.live{color:#5fd38a}
 
+#watch{position:fixed;left:50%;top:max(72px,env(safe-area-inset-top,0px));transform:translateX(-50%);width:min(380px,calc(100% - 32px));background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px 8px;z-index:12;backdrop-filter:blur(6px)}
+#watch header{display:flex;justify-content:space-between;gap:10px;align-items:baseline;font-size:12.5px;color:var(--mute)}
+#watch header b{font:700 18px/1 var(--display);letter-spacing:.04em;color:var(--ink)}
+#watch #wNow{font:500 12px var(--mono);color:var(--ink);text-align:right}
+#watch canvas{width:100%;height:auto;display:block;margin:6px 0 4px}
+#watch footer{font-size:11.5px;color:var(--mute);display:flex;flex-wrap:wrap;gap:3px 10px;align-items:center}
+#watch .k{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:-6px;vertical-align:middle}
+#watch .k.p{background:var(--s-power)}#watch .k.in{background:var(--s-intake)}#watch .k.ex{background:var(--s-exhaust)}#watch .k.inj{background:#ffd23f}
+#watch .fine{margin-left:auto;color:var(--faint)}
+.live p{font:500 13px/1.5 var(--mono);color:var(--ink);margin:0}
+.live h3::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#5fd38a;margin-right:7px;vertical-align:middle}
+@media (max-width:860px){#watch{top:60px;width:calc(100% - 24px)}}
 #tip{position:fixed;pointer-events:none;background:var(--panel-solid);border:1px solid var(--line);border-radius:5px;padding:6px 9px;font-size:12px;z-index:20;transform:translate(14px,14px);display:none;max-width:260px}
 #tip small{display:block;color:var(--mute);margin-top:2px}
 #banner{position:fixed;left:50%;top:max(80px,env(safe-area-inset-top,0px));transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;z-index:15;max-width:calc(100% - 32px)}
@@ -213,12 +225,16 @@ select{background:var(--raise);border:1px solid var(--line);border-radius:6px;pa
         <div>Piston speed<b id="rPv">0.0 m/s</b></div>
         <div title="Typical values under load, shown for learning"><span id="rBoostL">Boost ≈</span><b id="rBoost">–</b></div>
         <div title="Typical values, shown for learning"><span id="rRailL">Rail ≈</span><b id="rRail">–</b></div>
+        <div title="Exhaust gas temperature before the turbine, typical">EGT ≈<b id="rEgt">–</b></div>
+        <div title="Turbocharger shaft speed, typical">Turbo ≈<b id="rTurbo">–</b></div>
+        <div title="Flywheel output at this speed and load, from the rated curve">Output ≈<b id="rOut">–</b></div>
       </div>
     </div>
     <div class="ctrls">
       <button class="btn primary" id="runBtn">Start engine</button>
       <span class="state" id="state">Stopped</span>
       <label class="ctl">RPM <input type="range" id="rpm" min="600" max="2100" step="10" value="650"><output id="rpmO">650</output></label>
+      <label class="ctl" title="How hard the engine is working: idle, cruising, climbing a grade">Load <input type="range" id="load" min="0" max="100" step="1" value="15"><output id="loadO">15% · idle</output></label>
       <label class="ctl">Playback <select id="spd"><option value="0.02">2% (slow motion)</option><option value="0.05" selected>5%</option><option value="0.1">10%</option><option value="0.25">25%</option><option value="1">Real time</option></select></label>
       <span class="ctl"><button class="btn" id="stepB" aria-label="Turn crank back 15 degrees">−15°</button><button class="btn" id="stepF" aria-label="Turn crank forward 15 degrees">+15°</button></span>
       <label class="ctl">Explode <input type="range" id="exp" min="0" max="1" step="0.01" value="0"><output id="expO">0%</output></label>
@@ -227,6 +243,8 @@ select{background:var(--raise);border:1px solid var(--line);border-radius:6px;pa
         <button class="btn" id="tFlow" aria-pressed="false">Flow paths</button>
         <button class="btn" id="tAO" aria-pressed="false" title="Ambient-occlusion shading. Turns off automatically in cutaway, isolate and flow views.">Deep shading</button>
         <select id="tLbl" aria-label="Labels"><option value="all">Labels: names</option><option value="dots">Labels: dots</option><option value="off">Labels: off</option></select>
+        <select id="tWatch" aria-label="Watch one cylinder"><option value="0">Watch: whole engine</option><option value="1">Watch cylinder 1</option><option value="2">Watch cylinder 2</option><option value="3">Watch cylinder 3</option><option value="4">Watch cylinder 4</option><option value="5">Watch cylinder 5</option><option value="6">Watch cylinder 6</option></select>
+        <button class="btn" id="tSound" aria-pressed="false" title="A synthesized engine sound that follows rpm and load">Sound</button>
         <button class="btn" id="tRot" aria-pressed="false">Turntable</button>
         <button class="btn" id="tHome">Reset view</button>
       </div>
@@ -234,6 +252,11 @@ select{background:var(--raise);border:1px solid var(--line);border-radius:6px;pa
   </footer>
 </div>
 <div id="tip"></div>
+<section id="watch" hidden aria-label="One cylinder through the cycle">
+  <header><b id="wTitle">Cylinder 1</b><span id="wNow"></span></header>
+  <canvas id="wChart" width="680" height="300" role="img" aria-label="Cylinder pressure and valve lift through the four strokes"></canvas>
+  <footer><i class="k p"></i>Cylinder pressure <i class="k in"></i>Intake valve <i class="k ex"></i>Exhaust valve <i class="k inj"></i>Injection <span class="fine">Typical values for learning</span></footer>
+</section>
 <div id="banner" hidden></div>
 <div class="modal" id="modal" hidden>
   <div class="card" role="dialog" aria-labelledby="mh">

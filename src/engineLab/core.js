@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {CSS2DRenderer,CSS2DObject} from 'three/addons/renderers/CSS2DRenderer.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+import * as Live from './live.js';
 
 export function runLab(E,opts={}){
 const {meta,geo,SYS,P,STEPS}=E;
@@ -230,12 +231,23 @@ function buildShop(){
     for(const y of[3,5.8])d.add(torus(2.98,.08,'x',blue,y,0,0,48));d.add(cyl(.35,.35,.15,'x',MAT.steel(),8.85,1.5,0,6));P(d,x,0,z);}
   // engine stands (front cradle under the mount pads, rear cradle bolted to the block skirt)
   standG=new THREE.Group();floorG.add(standG);const yel=new THREE.MeshPhysicalMaterial({color:meta.stand||0xd9a215,roughness:.45,metalness:.3,clearcoat:.5,bumpMap:TX.peel,bumpScale:.3});
-  const top=-FLOOR_Y;
+  const top=-FLOOR_Y,sblk=MAT.black(),rub=MAT.rubber(),zn=MAT.zinc();
+  // a welded box-section strut between two points
+  const strut=(p1,p2,w,m)=>{const a=new THREE.Vector3(...p1),b=new THREE.Vector3(...p2),len=a.distanceTo(b);const o=box(w,len,w,m,0,0,0);o.position.copy(a).add(b).multiplyScalar(0.5);o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),b.clone().sub(a).normalize());standG.add(o);return o;};
+  // skid: two rectangular-tube rails on casters, cross members under each cradle
+  for(const s of[-1,1]){standG.add(box(12.4,.55,.55,yel,-0.35,.62,s*3.3));for(const x of[-6.2,5.5]){standG.add(box(.9,.12,.9,sblk,x,.3,s*3.3));standG.add(cyl(.32,.32,.28,'z',rub,x,.32,s*3.3,20));standG.add(box(.5,.2,.5,zn,x,.42,s*3.3));}}
   for(const[x,yTop]of[[3.9,top+0.38],[-4.6,top-0.2]]){
-    standG.add(box(1.2,.6,7.5,yel,x,.6,0));for(const dz of[-3.4,3.4]){standG.add(box(2.6,.4,1,yel,x,.4,dz));for(const dx of[-1,1])standG.add(cyl(.45,.45,.4,'z',MAT.rubber(),x+dx,.45,dz,16));}
-    for(const s of[-1,1]){standG.add(box(.6,yTop-0.9,.6,yel,x,(yTop+0.9)/2,s*1.95));standG.add(box(1.0,.25,.9,yel,x,yTop,s*1.85));}
+    standG.add(box(1.0,.55,7.2,yel,x,.62,0));
+    for(const s of[-1,1]){
+      const zt=s*1.95,yt=yTop-0.12;
+      strut([x,.85,s*3.15],[x,yt,zt],.42,yel);                       // outer leg
+      strut([x,.85,s*0.7],[x,yt,zt],.36,yel);                        // inner leg (an A-frame)
+      strut([x,yt*0.45,s*2.4],[x,yt*0.45,s*1.15],.22,yel);            // tie
+      const gp=box(.12,1.1,1.0,yel,x+0.27,yt-0.35,zt);standG.add(gp); // gusset plate
+      standG.add(box(1.1,.16,1.0,yel,x,yt,zt));                       // saddle
+      standG.add(cyl(.3,.3,.2,'y',rub,x,yt+0.18,zt,24));               // rubber mount isolator
+      for(const dx of[-0.38,0.38])hex(standG,x+dx,yt+0.1,zt,'y',.07,zn);}
   }
-  for(const s of[-1,1])standG.add(box(8.5,.4,.4,yel,-0.35,.4,s*3.4));
 }
 buildShop();
 
@@ -267,7 +279,7 @@ let flowT=0;
 
 /* ================= STATE ================= */
 // check: the parts to look at for a diagnosis (?parts=…&why=…): highlighted, listed on the right, the rest faded when only=true
-const st={check:null,running:false,rpmSet:650,rpm:0,theta:0,speed:0.05,cranking:0,explode:0,explodeT:0,cut:false,flow:false,lbl:'all',sel:null,hover:null,isolate:false,buildStep:STEPS.length-1,building:false,autoplay:null,showcase:null,sysOn:Object.fromEntries(Object.keys(SYS).map(k=>[k,true]))};
+const st={check:null,running:false,rpmSet:650,rpm:0,theta:0,speed:0.05,load:0.15,loadShown:0.15,heat:0,watch:0,live:null,cranking:0,explode:0,explodeT:0,cut:false,flow:false,lbl:'all',sel:null,hover:null,isolate:false,buildStep:STEPS.length-1,building:false,autoplay:null,showcase:null,sysOn:Object.fromEntries(Object.keys(SYS).map(k=>[k,true]))};
 const $=id=>document.getElementById(id);
 
 /* ================= MATERIAL STATE ================= */
@@ -279,8 +291,10 @@ function applyMats(){for(const p of Object.values(parts)){const ghost=isGhost(p)
     m.clippingPlanes=clip?[cutPlane]:null;m.clipShadows=true;m.side=clip?THREE.DoubleSide:b.side;m.needsUpdate=true;}
   p.root.traverse(o=>{if(o.isMesh&&!o.userData.fx)o.castShadow=!ghost;});}
   applyEmissive();}
+// Exhaust parts (meta.hot) glow with exhaust temperature while the engine runs, unless highlighted.
+const HOT=new THREE.Color(0xff3a0a),HOTSET=new Set(meta.hot||[]);
 function applyEmissive(){for(const p of Object.values(parts)){const id=p.def.id;let c=null,k=0;
-  if(id===st.sel){c=ACC;k=0.32;}else if(id===st.hover){c=HOV;k=0.16;}else if(inCheck(id)&&!st.sel){c=CHK;k=0.3;}
+  if(id===st.sel){c=ACC;k=0.32;}else if(id===st.hover){c=HOV;k=0.16;}else if(inCheck(id)&&!st.sel){c=CHK;k=0.3;}else if(HOTSET.has(id)&&st.heat>0.01){c=HOT;k=st.heat;}
   if(p.flash>0){c=ACC;k=Math.max(k,0.45*p.flash);}
   for(const m of p.mats){if(!m.emissive)continue;if(c){m.emissive.copy(c).multiplyScalar(k);}else m.emissive.setRGB(0,0,0);}}}
 
@@ -339,6 +353,7 @@ function renderInfo(){
   if(st.sel){const p=PB[st.sel],sys=SYS[p.s],si=partStep[p.id],step=STEPS[si];
     right.innerHTML=`<span class="chip" style="--c:${sys.c}"><span class="dot"></span>${sys.name}</span><h2>${p.n}</h2>
       <p class="sub">Installed at build step ${si+1} of ${STEPS.length}: ${step.t}</p>
+      <div class="sec live" id="liveSec"${st.rpm>5?'':' hidden'}><h3>Right now</h3><p id="liveNow">${esc(Live.liveText(p,st.live,E.live))}</p></div>
       <div class="sec"><h3>What it does</h3><p>${p.fn}</p></div>
       <div class="sec"><h3>How it works</h3><p>${p.mech}</p></div>
       <div class="sec"><h3>Build standard at this step</h3>${stdList(step,p.id)}</div>
@@ -404,7 +419,19 @@ $('rpm').oninput=e=>{st.rpmSet=+e.target.value;$('rpmO').textContent=st.rpmSet;}
 $('spd').onchange=e=>st.speed=+e.target.value;
 $('stepB').onclick=()=>{st.theta-=15;};$('stepF').onclick=()=>{st.theta+=15;};
 $('exp').oninput=e=>{st.explodeT=+e.target.value;};
-function setCut(v){st.cut=v;$('tCut').classList.toggle('on',v);$('tCut').setAttribute('aria-pressed',v);applyMats();refreshLabels();}
+const loadWord=v=>v<0.2?'idle':v<0.45?'light':v<0.75?'cruise':v<0.92?'pulling':'full';
+$('load').oninput=e=>{const v=+e.target.value/100;if(v-st.load>0.3)puff=1.2;st.load=v;$('loadO').textContent=Math.round(v*100)+'% · '+loadWord(v);};
+/* sound: off until the viewer asks (browsers only allow audio after a tap anyway) */
+const snd=new Live.EngineSound();
+$('tSound').onclick=()=>{const on=!snd.on;if(on){if(!snd.start()){$('tSound').hidden=true;return;}}else snd.stop();$('tSound').classList.toggle('on',on);$('tSound').setAttribute('aria-pressed',on);};
+/* watch one cylinder: cutaway on, the camera on that bore, and its pressure and valve chart */
+let watchCut=false;
+function setWatch(n){const was=st.watch;st.watch=n;$('tWatch').value=String(n);$('watch').hidden=!n;
+  if(n&&!was){watchCut=st.cut;if(!st.cut)setCut(true);}
+  if(!n&&was){if(!watchCut)setCut(false);animCam(HOME.tgt,HOME.pos);return;}
+  if(n){const x=X(n);animCam(new THREE.Vector3(x,2.7,-0.3),new THREE.Vector3(x+3.2,4.6,11.5),1.0);drawWatch(true);}}
+$('tWatch').onchange=e=>setWatch(+e.target.value);
+function setCut(v){if(!v&&st.watch){st.watch=0;$('tWatch').value='0';$('watch').hidden=true;}st.cut=v;$('tCut').classList.toggle('on',v);$('tCut').setAttribute('aria-pressed',v);applyMats();refreshLabels();}
 function setFlow(v){st.flow=v;$('tFlow').classList.toggle('on',v);$('tFlow').setAttribute('aria-pressed',v);}
 $('tAO').onclick=()=>{aoWanted=!aoWanted;$('tAO').classList.toggle('on',aoWanted);$('tAO').setAttribute('aria-pressed',aoWanted);};
 $('tCut').onclick=()=>setCut(!st.cut);$('tFlow').onclick=()=>setFlow(!st.flow);
@@ -475,13 +502,56 @@ function updateMechanism(dt){
     A.vI[i].position.y=-li;A.vE[i].position.y=-le;A.tI[i].position.y=-li;A.tE[i].position.y=-le;A.chI[i].position.y=-li;A.chE[i].position.y=-le;
     A.sI[i].forEach(s=>s.scale.y=(0.35-li)/0.35);A.sE[i].forEach(s=>s.scale.y=(0.35-le)/0.35);
     A.rkI[i].rotation.x=-li/0.45;A.rkE[i].rotation.x=-le/0.45;
-    const live=st.rpm>40;const fl=live&&c<70?Math.min(1,c/5)*Math.exp(-c/22):0;A.flame[i].visible=fl>0.02;A.flame[i].material.opacity=fl;A.flame[i].scale.setScalar(0.6+fl*1.2);
+    const live=st.rpm>40;const fl=live&&c<70?Math.min(1,c/5)*Math.exp(-c/22)*(0.45+0.75*st.load):0;A.flame[i].visible=fl>0.02;A.flame[i].material.opacity=fl;A.flame[i].scale.setScalar(0.6+fl*1.2);
     A.spray[i].visible=live&&(c>706||c<10);
     const si=Math.floor(c/180),ce=cylEls[i];if(ce.last!==si){ce.last=si;ce.st.textContent=STROKE[si][0];ce.el.style.setProperty('--sc',`var(${STROKE[si][1]})`);ce.el.classList.toggle('fire',si===0);}
     ce.bar.style.width=((c%180)/180*100).toFixed(1)+'%';}
   let latest=0,best=1e9;for(let i=0;i<6;i++){const c=((st.theta-PH[i])%720+720)%720;if(c<best){best=c;latest=i+1;}}
   foEls.forEach(el=>el.classList.toggle('hot',+el.dataset.c===latest));
 }
+
+/* ================= EXHAUST SMOKE ================= */
+// Puffs leave the exhaust outlet (meta.smoke: where, and which way it points), rise and spread. Heavier with load,
+// a dark puff when the load is stepped up (the fuel arrives before the turbo has spooled).
+let puff=0;const SMK=meta.smoke||null,smoke=[];
+const smokeMat=new THREE.SpriteMaterial({map:GLOW,color:0x8a8f96,transparent:true,depthWrite:false,opacity:0});
+if(SMK){for(let k=0;k<70;k++){const sp=new THREE.Sprite(smokeMat.clone());sp.visible=false;sp.userData.fx=true;scene.add(sp);smoke.push({sp,life:0,v:new THREE.Vector3()});}}
+let smokeAcc=0;const smkP=new THREE.Vector3(),smkD=new THREE.Vector3();
+function updateSmoke(dt){if(!SMK)return;const run=st.rpm>150&&engine.visible&&st.explode<0.03;puff=Math.max(0,puff-dt*0.8);
+  smokeAcc+=run?dt*(4+st.rpm/90)*(0.35+st.load+puff):0;
+  smkP.set(...SMK.p);smkD.set(...SMK.d).normalize();
+  while(smokeAcc>1){smokeAcc-=1;const s=smoke.find(q=>q.life<=0);if(!s)break;s.life=1;s.sp.position.copy(smkP);s.v.copy(smkD).multiplyScalar(1.6+st.load*2).add(new THREE.Vector3((Math.random()-.5)*0.4,(Math.random()-.5)*0.2,(Math.random()-.5)*0.4));
+    const dark=Math.min(1,0.15+puff*0.7+st.load*0.25);s.sp.material.color.setRGB(0.62-0.45*dark,0.64-0.46*dark,0.68-0.48*dark);s.sp.visible=true;}
+  for(const s of smoke){if(s.life<=0)continue;s.life-=dt*0.45;if(s.life<=0){s.sp.visible=false;continue;}
+    s.v.y+=dt*1.4;s.v.multiplyScalar(1-dt*0.9);s.sp.position.addScaledVector(s.v,dt);const age=1-s.life;s.sp.scale.setScalar(0.4+age*3.2);
+    s.sp.material.opacity=Math.min(1,age*6)*s.life*(0.16+0.22*st.load+0.4*puff);}}
+
+/* ================= WATCH CHART ================= */
+let pcache=null,pkey='';
+function drawWatch(force){if(!st.watch)return;const cv=$('wChart'),x=cv.getContext('2d'),W=cv.width,H=cv.height,pad=[46,14,22,30];
+  const key=Math.round(st.load*20)+'|'+Math.round(st.rpm/100);if(force||key!==pkey||!pcache){pkey=key;pcache=Live.pressure(geo,st.load,Math.max(st.rpm,st.running?650:0));}
+  const pr=pcache,pmax=Math.max(60,Math.ceil(Math.max(...pr)/20)*20),gw=W-pad[0]-pad[1],gh=H-pad[2]-pad[3];
+  // x axis: 0..720 starting at the intake stroke (360 in cylinder terms), so firing TDC sits in the middle
+  const ax=c=>pad[0]+(((c-360)%720+720)%720)/720*gw,ay=p=>pad[2]+gh-p/pmax*gh;
+  x.clearRect(0,0,W,H);x.font='500 17px "IBM Plex Mono",monospace';x.fillStyle='#9aa1aa';x.strokeStyle='#2c323a';x.lineWidth=1;
+  const sections=[[360,'INTAKE'],[540,'COMPRESSION'],[0,'POWER'],[180,'EXHAUST']];
+  sections.forEach(([c,t],i)=>{const x0=ax(c);x.fillStyle=i%2?'rgba(255,255,255,.025)':'rgba(255,255,255,0)';x.fillRect(x0,pad[2],gw/4,gh);x.fillStyle='#6b727c';x.textAlign='center';x.fillText(t,x0+gw/8,H-8);});
+  for(let p=0;p<=pmax;p+=pmax>120?50:20){const y=ay(p);x.beginPath();x.moveTo(pad[0],y);x.lineTo(W-pad[1],y);x.stroke();x.fillStyle='#6b727c';x.textAlign='right';x.fillText(p,pad[0]-6,y+5);}
+  x.save();x.translate(14,pad[2]+gh/2);x.rotate(-Math.PI/2);x.textAlign='center';x.fillText('bar',0,0);x.restore();
+  const tdc=ax(0);x.strokeStyle='#4a535e';x.setLineDash([5,5]);x.beginPath();x.moveTo(tdc,pad[2]);x.lineTo(tdc,pad[2]+gh);x.stroke();x.setLineDash([]);x.fillStyle='#9aa1aa';x.textAlign='center';x.fillText('TDC',tdc,pad[2]-4>14?pad[2]-4:16);
+  // injection window
+  const inj0=ax(712),inj1=ax(18+22*st.load);x.fillStyle='rgba(255,210,63,.18)';x.fillRect(inj0,pad[2],inj1-inj0,gh);
+  // valve lifts (scaled to the lower third)
+  const lv=(peak,col)=>{x.strokeStyle=col;x.lineWidth=2.5;x.beginPath();let first=true;for(let k=0;k<=720;k+=4){const c=(k+360)%720,l=Live.lift(c,peak);const px=pad[0]+k/720*gw,py=pad[2]+gh-l/0.15*gh*0.3;first?x.moveTo(px,py):x.lineTo(px,py);first=false;}x.stroke();};
+  lv(geo.IN_PEAK,'#5aa9ff');lv(geo.EX_PEAK,'#a58cff');
+  // pressure
+  x.strokeStyle='#ff6a3d';x.lineWidth=3;x.beginPath();for(let k=0;k<=720;k++){const c=(k+360)%720;const px=pad[0]+k/720*gw,py=ay(pr[c%720]);k?x.lineTo(px,py):x.moveTo(px,py);}x.stroke();
+  // where the cylinder is now
+  const i=st.watch-1,c=((st.theta-PH[i])%720+720)%720,cx=ax(c),cy=ay(pr[Math.floor(c)%720]);
+  x.strokeStyle='#ece6dc';x.lineWidth=1.5;x.beginPath();x.moveTo(cx,pad[2]);x.lineTo(cx,pad[2]+gh);x.stroke();
+  x.fillStyle='#ece6dc';x.beginPath();x.arc(cx,cy,6,0,7);x.fill();
+  const strokeN=Live.STROKES[Math.floor(c/180)],deg=c<360?(c<180?Math.round(c)+'° after TDC':Math.round(360-c)+'° before TDC'):(c<540?Math.round(c-360)+'° after TDC':Math.round(720-c)+'° before TDC');
+  const p=pr[Math.floor(c)%720];$('wTitle').textContent='Cylinder '+st.watch+' · '+strokeN;$('wNow').textContent=deg+' · '+p.toFixed(0)+' bar ('+Math.round(p*14.5).toLocaleString('en-US')+' psi)';}
 
 /* ================= LOOP ================= */
 const clock=new THREE.Clock();let hudT=0;
@@ -500,6 +570,9 @@ function tick(){const dt=Math.min(clock.getDelta(),0.05);
   for(const p of Object.values(parts)){p.root.position.copy(p.ex).multiplyScalar(st.explode).add(p.fly);if(p.flash>0){p.flash=Math.max(0,p.flash-dt*0.6);flashing=true;}}
   if(flashing)applyEmissive();
   updateMechanism(dt);
+  // the engine rocks a little on its mounts with each firing pulse, more under load
+  if(!reduceMotion&&st.rpm>150&&!st.showcase){const a=(0.003+0.012*st.load)*Math.min(1,st.rpm/600);engine.position.y=a*Math.sin(st.theta*D2R*3);engine.rotation.x=a*0.35*Math.sin(st.theta*D2R*3+1.2);}else if(engine.position.y||engine.rotation.x){engine.position.y=0;engine.rotation.x=0;}
+  updateSmoke(dt);if(st.watch)drawWatch(false);
   // flows
   const allIn=st.buildStep>=STEPS.length-1;flowG.visible=st.flow&&st.explode<0.03&&allIn&&!st.showcase;
   if(flowG.visible){flowT+=dt*(0.25+st.rpm/650*0.55)*(st.rpm>0?1:0.15);for(const f of FLOWS){const a=f.pts3.geometry.attributes.position;const sp=1.6/f.len;
@@ -513,7 +586,12 @@ function tick(){const dt=Math.min(clock.getDelta(),0.05);
   hudT-=dt;if(hudT<=0){hudT=0.1;declutter();$('expO').textContent=Math.round(st.explodeT*100)+'%';const r=st.rpm;const crank=((st.theta%720)+720)%720;
     $('rCrank').textContent=crank.toFixed(0)+'°';$('rRpm').textContent=r.toFixed(0)+' rpm';$('rCam').textContent=(r/2).toFixed(0)+' rpm';
     $('rPs').textContent=(r/20).toFixed(1)+' /s';$('rPv').textContent=(2*geo.stroke*r/60).toFixed(1)+' m/s';
-    const k=THREE.MathUtils.clamp((r-600)/1500,0,1);$('rBoost').textContent=r>200?(3+k*32).toFixed(0)+' psi':'–';$('rRail').textContent=r>100?meta.hud.railVal(k):'–';
+    const lv=st.live=Live.state(geo,meta,r,st.load,st.theta);
+    $('rBoost').textContent=r>200?lv.boostPsi.toFixed(0)+' psi':'–';$('rRail').textContent=lv.railText;
+    $('rEgt').textContent=r>150?Math.round(lv.egtF).toLocaleString('en-US')+'°F':'–';$('rTurbo').textContent=r>150?Math.round(lv.turboRpm/1000)+'k rpm':'–';$('rOut').textContent=r>150?lv.hp+' hp · '+lv.tq.toLocaleString('en-US')+' lb-ft':'–';
+    const heat=r>150?THREE.MathUtils.clamp((lv.egtF-420)/800,0,1)*0.55:0;if(Math.abs(heat-st.heat)>0.01){st.heat=heat;applyEmissive();}
+    snd.update(r,st.load,lv.turboRpm);
+    if(st.sel){const ls=$('liveSec');if(ls){ls.hidden=r<=5;$('liveNow').textContent=Live.liveText(PB[st.sel],lv,E.live);}}
     const s=$('state');const label=!st.running?(r>5?'Spinning down':'Stopped'):st.cranking>0?'Cranking':'Running';s.textContent=label+(r>5&&st.speed<1?` · ${Math.round(st.speed*100)}% speed`:'');s.classList.toggle('live',st.running&&st.cranking<=0);}
   const useAO=composer&&aoWanted&&!st.cut&&!(st.isolate&&st.sel)&&!flowG.visible;
   if(useAO)composer.render(dt);else renderer.render(scene,camera);labelR.render(scene,camera);}

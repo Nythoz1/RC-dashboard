@@ -11,6 +11,10 @@ export const meta={
   specs:[['Displacement','14.8 L (904 cu in)'],['Layout','Inline 6, 4 valves/cyl'],['Bore × stroke','139 × 163 mm'],['Firing order','1-5-3-6-2-4'],['Valvetrain','Dual overhead cams, rear gear train'],['Fuel','ACRS amplified common rail'],['Air','Asymmetric turbo + charge air cooler'],['Energy recovery','Turbo compound (EPA07–GHG14)'],['Emissions','High-pressure cooled EGR + aftertreatment'],['Retarder','Detroit engine brake, staged'],['Ratings','Roughly 400–505 hp, up to about 1,850 lb-ft (by year)']],
   manual:'the Detroit service literature (DDCSN / DiagnosticLink) for your engine serial number',
   hud:{boost:'Boost ≈',rail:'Rail → injection ≈',railVal:k=>(450+k*450).toFixed(0)+' → '+(1100+k*1100).toFixed(0)+' bar'},
+  // running display (live.js): the top rating, the parts that glow with exhaust heat, where the smoke leaves
+  peak:{hp:505,tq:1850,tqRpm:1000,hpRpm:1800},
+  hot:['exhaustManifold','turbine','turboCompound','exhaustOutlet'],
+  smoke:{p:[-1.1,-0.75,3.25],d:[0,-1,0.15]},
 };
 export const geo={S:1.7, R:0.815, L:2.6, DECK:4.36, PH:[0,480,240,600,120,360], FIRING:[1,5,3,6,2,4], IN_PEAK:465, EX_PEAK:255, stroke:0.163};
 

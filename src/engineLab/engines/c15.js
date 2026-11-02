@@ -12,6 +12,10 @@ export const meta={
   specs:[['Displacement','15.2 L (928 cu in)'],['Layout','Inline 6, 4 valves/cyl'],['Bore × stroke','137.2 × 171.4 mm (5.4 × 6.75 in)'],['Firing order','1-5-3-6-2-4'],['Valvetrain','Single overhead cam, 3 rockers per cylinder (intake, exhaust, injector)'],['Fuel','MEUI unit injectors: cam-driven, ECM-controlled'],['Air','Turbo with wastegate + air-to-air aftercooler (ATAAC)'],['Emissions','No EGR, no aftertreatment (met its era\'s limits through combustion and fuel control)'],['Timing gears','Rear (flywheel end)'],['Controls','ADEM electronic control module'],['Retarder','Compression brake (optional)'],['Serial prefix','6NZ (about 1999–2004)']],
   manual:'the Caterpillar service information (SIS) for your serial number',
   hud:{boost:'Boost ≈',rail:'Injection ≈',railVal:k=>(800+k*1000).toFixed(0)+' bar peak'},
+  // running display (live.js): the top rating, the parts that glow with exhaust heat, where the smoke leaves
+  peak:{hp:550,tq:1850,tqRpm:1200,hpRpm:1800},
+  hot:['exhaustManifold','turbine','exhaustOutlet'],
+  smoke:{p:[-2.2,2.45,3.0],d:[0,-1,0.15]},
 };
 export const geo={S:1.7, R:0.857, L:2.59, DECK:4.36, PH:[0,480,240,600,120,360], FIRING:[1,5,3,6,2,4], IN_PEAK:465, EX_PEAK:255, stroke:0.1714};
 const INJ_PEAK=712;   // crank degrees in the cycle where the injector lobe's nose sits (just before TDC compression)

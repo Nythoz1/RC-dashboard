@@ -10,8 +10,12 @@ export const meta={
   specs:[['Displacement','14.9 L (912 cu in)'],['Layout','Inline 6, 4 valves/cyl'],['Bore × stroke','137 × 169 mm'],['Firing order','1-5-3-6-2-4'],['Valvetrain','Single overhead cam'],['Fuel','XPI high-pressure common rail'],['Air','VGT turbo + charge air cooler'],['Emissions','Cooled EGR + aftertreatment'],['Retarder','Integrated compression brake'],['Ratings','400–600 hp, up to 2,050 lb-ft']],
   manual:'the Cummins service manual (QuickServe) for your ESN',
   hud:{boost:'Boost ≈',rail:'Rail ≈',railVal:k=>(700+k*1500).toFixed(0)+' bar'},
+  // running display (live.js): the top rating, the parts that glow with exhaust heat, where the smoke leaves
+  peak:{hp:600,tq:2050,tqRpm:1000,hpRpm:1800},
+  hot:['exhaustManifold','turbine','exhaustOutlet'],
+  smoke:{p:[-2.2,2.45,3.0],d:[0,-1,0.15]},
 };
-export const geo={S:1.7, R:0.845, L:2.6, DECK:4.36, PH:[0,480,240,600,120,360], FIRING:[1,5,3,6,2,4], IN_PEAK:465, EX_PEAK:255, stroke:0.169};
+export const geo={S:1.7, R:0.845, L:2.6, DECK:4.36, cr:17.3, PH:[0,480,240,600,120,360], FIRING:[1,5,3,6,2,4], IN_PEAK:465, EX_PEAK:255, stroke:0.169};
 
 export const SYS={
   struct:{name:'Block & housings',c:'#bdb3a6'},
@@ -195,6 +199,15 @@ export const P=[
  {id:'ecm',s:'elec',n:'Engine control module (ECM)',a:[-3.0,3.65,-1.5],ex:[0,0,-3.8],
   fn:"The engine's computer. It controls fuelling, injection timing, rail pressure, the VGT, EGR and the engine brake.",
   mech:"It reads every sensor many times per revolution, calculates injection quantity and timing, and fires the injectors. Fuel flowing through its cooling plate keeps the electronics cool."},
+ {id:'harness',s:'elec',n:'Engine wiring harness',a:[-1.6,3.85,-1.9],ex:[0,0.6,-4.6],cut:'ghost',
+  fn:"Connects the ECM to every sensor and actuator on the engine: injectors, rail pressure, cam and crank position, boost, temperatures, the VGT, the EGR valve and the fuel pump's metering valve.",
+  mech:"Twisted pairs in split corrugated loom, clipped to the block so nothing rubs or touches hot exhaust. Weather-packed connectors latch and seal. Most 'sensor' fault codes turn out to be a chafed wire or a corroded pin, so a wiggle test and a pin-to-pin check come before replacing parts."},
+ {id:'coolantHoses',s:'cool',n:'Coolant hoses',a:[7.2,5.55,-0.95],ex:[3.6,1.2,-1.6],cut:'ghost',
+  fn:"Carry coolant between the engine and the radiator, and to the air compressor and other coolant-fed parts.",
+  mech:"The upper hose leaves the thermostat housing for the top of the radiator; the lower hose brings cooled coolant back to the water pump inlet. Reinforced silicone or EPDM with constant-tension clamps that follow the hose as it expands and shrinks with temperature."},
+ {id:'dipstick',s:'lube',n:'Oil dipstick & tube',a:[-0.4,3.55,-1.95],ex:[0,1.6,-3.0],cut:'ghost',
+  fn:"Shows the oil level in the pan.",
+  mech:"The tube seals into the block and reaches below the oil level. Check it on level ground with the engine stopped long enough for oil to drain back. Rising level can mean fuel or coolant in the oil; falling level, a leak or oil being burned."},
  {id:'crankSensor',s:'elec',n:'Crankshaft position sensor',a:[-5.6,2.9,0.6],ex:[-3.0,0.8,0.8],cut:'ghost',
   fn:"Tells the ECM crankshaft speed and exact position.",
   mech:"A magnetic pickup reads a toothed tone wheel. A gap in the tooth pattern marks a reference point, so the ECM knows where every piston is."},
@@ -277,11 +290,11 @@ export const STEPS=[
   std:["Clamps torqued; leak-test the charge air system","V-band clamp seated evenly all the way around"]},
  {t:'EGR system',p:['egrTube','egrCooler','egrValve'],why:"Bridges the finished exhaust and intake sides.",
   std:["New gaskets; pressure-test the cooler for coolant leaks","EGR valve moves freely; connector latched"]},
- {t:'Cooling & lube components',p:['waterPump','thermostat','oilCooler','oilFilter'],why:"External components that complete the coolant and oil circuits.",
+ {t:'Cooling & lube components',p:['waterPump','thermostat','oilCooler','oilFilter','coolantHoses','dipstick'],why:"External components that complete the coolant and oil circuits.",
   std:["New seals and gaskets","Oil cooler pressure-tested","New oil filter, filled as the manual specifies"]},
  {t:'Accessory drive',p:['fan','alternator','belt','airCompressor'],why:"Goes on after the front cover, damper and water pump it depends on.",
   std:["Check pulley alignment","Belt routed correctly; tensioner moves freely through its range","Air compressor drive gear backlash checked"]},
- {t:'Starter, ECM & sensors',p:['starter','ecm','crankSensor','camSensor','imap','railSensor','coolantSensor','oilSensor','turboSensor'],why:"Electronics go on last so they can't be damaged during heavy assembly.",
+ {t:'Starter, ECM & sensors',p:['starter','ecm','crankSensor','camSensor','imap','railSensor','coolantSensor','oilSensor','turboSensor','harness'],why:"Electronics go on last so they can't be damaged during heavy assembly.",
   std:["Sensors clean, new O-rings, correct air gap where adjustable","Harness connectors fully latched; ECM fuel cooling plate connected","Battery cables and ground straps clean and torqued"]},
  {t:'First start & commissioning',p:[],why:"The engine is complete. These checks protect a fresh build in its first minutes.",
   std:["Fill with oil and coolant; bleed air from the cooling system","Prime the fuel system until it is free of air","Pre-lube until oil pressure shows before firing","Start and idle; confirm oil pressure immediately and check for leaks everywhere","Clear fault codes, warm up, recheck levels and any re-torque items"]},
@@ -428,6 +441,7 @@ B.rockers=g=>{const m=MAT.dark(),sm=MAT.steel(),om=MAT.orange();g.add(cyl(.09,.0
     g.add(r);arr.push(r);}};
 B.brake=g=>{const m=MAT.black();g.add(box(10.2,.12,.3,MAT.orange(),0,6.8,0.45));for(let i=1;i<=6;i++){g.add(cyl(.1,.1,.22,'y',m,X(i)-0.33,6.97,0.45,16));g.add(box(.1,.06,.12,MAT.bronze(),X(i)-0.33,7.1,0.45));}};
 B.injectors=g=>{const b=MAT.steel(),n=MAT.dark(),c=MAT.black();for(let i=1;i<=6;i++){const x=X(i);
+  g.add(box(.14,.06,.42,MAT.dark(),x,5.86,0.22));hex(g,x,5.92,0.38,'y',.05,MAT.zinc());                                    // hold-down clamp + capscrew
   g.add(cyl(.04,.05,.3,'y',n,x,4.5,0,12));g.add(cyl(.1,.1,1.25,'y',b,x,5.255,0,20));g.add(cyl(.12,.12,.2,'y',b,x,5.98,0,20));g.add(box(.16,.12,.22,c,x,6.14,0));g.add(box(.1,.06,.42,n,x,5.75,-0.2));
   const fx=new THREE.Group();fx.position.set(x,4.33,0);fx.visible=false;const sm=new THREE.MeshBasicMaterial({color:0xffe27a,transparent:true,opacity:.75,blending:THREE.AdditiveBlending,depthWrite:false});FXMAT.add(sm);
   for(let k=0;k<6;k++){const cg=new THREE.ConeGeometry(0.06,0.5,10,1,true);cg.translate(0,-0.25,0);const cm=new THREE.Mesh(cg,sm);cm.rotation.order='YXZ';cm.rotation.set(0,k*60*D2R,68*D2R);cm.userData.fx=true;fx.add(cm);}
@@ -542,6 +556,49 @@ B.starter=g=>{const d=MAT.black(),k=MAT.dark(),hw=MAT.zinc(),y=0.05,z=1.95;
   g.add(cyl(.19,.19,.8,'x',d,-4.55,y+0.55,z,32));g.add(cyl(.2,.2,.06,'x',k,-4.12,y+0.55,z,32));
   for(const dz of[-0.08,0.08]){g.add(cyl(.035,.035,.14,'x',MAT.bronze(),-4.03,y+0.6,z+dz,8));hex(g,-4.0,y+0.6,z+dz,'x',.045,hw);}
   for(let j=0;j<2;j++){const t=j*Math.PI+0.8;g.add(cyl(.02,.02,1.2,'x',MAT.steel(),-4.22,y+0.37*Math.cos(t),z+0.37*Math.sin(t),6));}};
+/* corrugated loom: a striped bump map along the tube's own length */
+const loomTex=(()=>{const c=document.createElement('canvas');c.width=64;c.height=8;const x=c.getContext('2d');for(let i=0;i<64;i++){const v=128+100*Math.sin(i/64*Math.PI*2*8);x.fillStyle=`rgb(${v},${v},${v})`;x.fillRect(i,0,1,8);}const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;return t;})();
+function loom(g,pts,r=.055){const c=new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(...p)),false,'centripetal');const len=c.getLength();
+  const geo2=new THREE.TubeGeometry(c,Math.max(16,Math.round(len*14)),r,10,false);geo2.userData.uv=1;const t=loomTex.clone();t.needsUpdate=true;t.repeat.set(len/0.5,1);
+  const m=new THREE.MeshStandardMaterial({color:0x151617,roughness:.75,metalness:0,bumpMap:t,bumpScale:1.2});const o=mesh(geo2,m);g.add(o);return c;}
+function plug(g,x,y,z,ry=0,col=0x4a4f55){const p=new THREE.Group();p.position.set(x,y,z);p.rotation.y=ry;p.add(rbox(.2,.13,.16,.03,new THREE.MeshStandardMaterial({color:col,roughness:.55}),0,0,0));p.add(box(.06,.05,.18,MAT.black(),0.07,0.07,0));g.add(p);}
+function pclip(g,c,u){const p=c.getPointAt(u),t=c.getTangentAt(u);const r=torus(.075,.018,'z',MAT.steel(),p.x,p.y,p.z);r.lookAt(p.clone().add(t));g.add(r);}
+B.harness=g=>{
+  // main trunk: out of the ECM's two connectors, forward along the intake side of the block
+  const trunk=loom(g,[[-3.6,3.72,-1.5],[-3.6,3.95,-1.62],[-2.9,4.05,-1.72],[-1.0,3.62,-1.82],[1.5,3.55,-1.82],[3.6,3.62,-1.78],[4.9,3.9,-1.55],[5.55,4.6,-1.05]],.075);
+  loom(g,[[-2.6,3.72,-1.5],[-2.6,3.92,-1.6],[-2.4,4.03,-1.7]],.06);
+  for(const u of[0.18,0.38,0.58,0.78])pclip(g,trunk,u);
+  // branches to each sensor and actuator, ending in a latched connector
+  const br=(pts,r=.04)=>loom(g,pts,r);
+  br([[-2.9,4.05,-1.72],[-4.2,4.0,-1.7],[-4.82,3.95,-1.5]]);plug(g,-4.95,3.9,-1.45);                                   // rail pressure
+  br([[-1.0,3.62,-1.82],[-0.6,4.4,-1.85],[0.2,5.3,-1.82],[0.3,5.82,-1.6]]);plug(g,0.3,5.86,-1.56);                       // boost (IMAP)
+  br([[1.5,3.55,-1.82],[1.9,2.2,-1.95],[1.95,1.05,-1.95]]);plug(g,1.95,0.95,-1.98,Math.PI/2);                          // oil pressure
+  br([[3.6,3.62,-1.78],[4.1,3.1,-1.9],[4.3,2.6,-1.88]]);plug(g,4.3,2.55,-1.85,0);                                       // fuel pump inlet metering valve
+  br([[3.6,3.62,-1.78],[3.5,5.0,-2.1],[3.4,6.3,-2.05],[3.35,6.62,-1.82]]);plug(g,3.35,6.62,-1.82);                       // EGR valve
+  br([[5.55,4.6,-1.05],[5.5,5.4,-0.75],[5.45,5.8,-0.6]]);plug(g,5.45,5.82,-0.6);                                        // coolant temperature
+  br([[5.55,4.6,-1.05],[5.95,5.6,-0.4],[6.15,6.9,0.4],[6.1,6.8,1.3],[6.05,6.6,1.55]]);plug(g,6.12,6.6,1.55,Math.PI/2);   // cam position, over the front
+  // injector harness pass-through into the head (the injector wiring runs under the valve cover)
+  br([[-1.0,3.62,-1.82],[-1.6,4.3,-1.95],[-1.9,5.0,-1.75],[-1.95,5.45,-1.42]],.05);g.add(rbox(.34,.26,.12,.04,MAT.black(),-1.95,5.45,-1.36));
+  // the exhaust side: turbo speed and VGT, up and over the rear of the head; crank position at the flywheel housing
+  const rear=loom(g,[[-3.6,3.95,-1.62],[-4.6,5.0,-1.35],[-4.9,6.1,-0.4],[-4.5,6.6,0.9],[-2.2,6.75,2.0],[-0.65,6.72,2.7]],.055);pclip(g,rear,0.5);plug(g,-0.65,6.75,2.82,Math.PI/2);
+  br([[-2.2,6.75,2.0],[-0.4,6.3,2.55],[0.15,6.05,2.9]]);plug(g,0.15,6.02,2.95);
+  br([[-4.6,5.0,-1.35],[-5.3,4.0,-0.6],[-5.6,3.2,0.3],[-5.6,2.95,0.6]]);plug(g,-5.6,2.95,0.6);
+};
+B.coolantHoses=g=>{const r=MAT.rubber(),st=MAT.steel();
+  const hose=(pts,rad,cl)=>{g.add(tube(pts,rad,r,48));for(const p of cl)g.add(torus(rad+0.015,.02,'x',st,p[0],p[1],p[2]));};
+  hose([[6.25,5.3,-0.85],[6.75,5.32,-0.82],[7.2,5.2,-0.7],[7.7,5.05,-0.6]],.2,[[6.42,5.3,-0.85],[7.6,5.07,-0.61]]);                 // upper radiator hose
+  g.add(cyl(.2,.2,.02,'x',MAT.black(),7.75,5.05,-0.6,24,true));
+  hose([[6.05,1.35,-1.75],[6.6,1.2,-1.7],[7.2,1.15,-1.45],[7.7,1.1,-1.2]],.21,[[6.2,1.32,-1.74],[7.6,1.11,-1.25]]);                  // lower radiator hose
+  // coolant to and from the air compressor head
+  g.add(tube([[3.95,3.34,1.47],[3.5,3.6,1.42],[3.0,4.0,1.4],[2.6,4.05,1.38]],.05,r,32));
+  g.add(tube([[4.25,3.34,1.6],[4.6,3.0,1.55],[4.8,2.4,1.5]],.05,r,24));
+};
+B.dipstick=g=>{const t=MAT.steel(),y0=-0.45,y1=3.25,x=-0.4,z=-1.62;
+  g.add(tube([[x,y0,-1.5],[x,0.2,-1.6],[x,1.6,-1.66],[x,3.0,-1.72],[x,y1,-1.76]],.04,t,40));
+  for(const y of[0.6,2.1]){g.add(box(.05,.08,.2,t,x,y,-1.58));}
+  const hm=new THREE.MeshPhysicalMaterial({color:0xf2b705,roughness:.4,clearcoat:.6});
+  g.add(cyl(.06,.06,.12,'y',hm,x,y1+0.08,-1.76,16));const loop=new THREE.TorusGeometry(.12,.035,10,24);const lp=mesh(loop,hm,x,y1+0.26,-1.76);lp.rotation.y=Math.PI/2;g.add(lp);
+};
 B.crankSensor=g=>{g.add(cyl(.07,.07,.35,'y',MAT.black(),-5.6,2.62,0.6,12));g.add(box(.12,.1,.16,MAT.plastic(),-5.6,2.82,0.6));};
 B.camSensor=g=>{g.add(cyl(.07,.07,.3,'x',MAT.black(),5.85,6.6,1.55,12));g.add(box(.1,.14,.14,MAT.plastic(),6.02,6.6,1.55));};
 B.railSensor=g=>{g.add(cyl(.07,.07,.3,'x',MAT.black(),-4.62,3.9,-1.45,12));g.add(box(.12,.14,.14,MAT.plastic(),-4.82,3.9,-1.45));};
