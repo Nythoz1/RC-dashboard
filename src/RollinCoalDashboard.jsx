@@ -10,6 +10,7 @@ import { uploadEcmFile, openEcmFile, readEcmText, removeEcmFiles, ecmFileType, e
 import { ISSUE_SEED } from "./issuesSeed";
 import { BOM_SEED, VENDOR_SEED } from "./bomSeed";
 import { SERVICE_SEED, SERVICE_CATS } from "./servicesSeed";
+import { shopMapHtml } from "./shop3d/printMap";
 import { AREA_BY_ID, PLACE_GROUPS, PLACE_ORDER, STORE_IDS, SLOT_CAP, SLOTS, SLOT_SIZE, SHOP_AREAS, LOT, BLDG, shopLocs, areaTitle, placeEngines } from "./shop3d/areas";
 import { engineUrl, takeEngineParam, qrSvg } from "./lib/qr";
 import { skuPrefix, numberSkus, renumberPlan } from "./lib/sku";
@@ -1181,6 +1182,13 @@ function ShopMap2D({list,plan,count,selA,selE,zoom,moving,onArea,onEngine,onMove
     <text className="m-north" x={vx+vw-1.5} y={vz+2.6}>N →</text>
   </svg>);
 }
+// The 2D map on paper (src/shop3d/printMap.js): the whole lot, the carport up close, and every engine by spot.
+// Opens its window first, so pop-up blockers allow it.
+function printShopMap(list,plan){
+  const w=window.open("","_blank","width=900,height=1100");if(!w)return false;
+  const date=new Date().toLocaleDateString("en-US",{timeZone:"America/Edmonton",year:"numeric",month:"long",day:"numeric"});
+  w.document.open();w.document.write(shopMapHtml({list,plan,date,brand:{name:BRAND.name||"",line:brandLine(" · ",["phone","address"])}}));w.document.close();return true;
+}
 const S3_COARSE=typeof window!=="undefined"&&window.matchMedia?window.matchMedia("(pointer: coarse)").matches:false;
 const S3_SEC_H=6; // Play the day: 6 seconds an hour, the whole day in 48 seconds
 function Shop3D({s,d,theme,owner}){
@@ -1317,6 +1325,7 @@ function Shop3D({s,d,theme,owner}){
   return(<div>
     <div className="rc-s3-tools">
       {seg("View",[["3d","3D"],["2d","2D map"]],mode,pickMode)}
+      <button className="rc-fb" onClick={()=>{if(!printShopMap(list,plan))d({type:"TOAST",d:{msg:"Allow pop-ups to print the map",long:true}});}}>🖨 Print map</button>
       {mode==="2d"?<>{seg("Zoom",[["lot","Whole lot"],["reman","Carport"],["shop","Shop"]],zoom==="reman"||zoom==="shop"?zoom:"lot",k=>setZoom(k==="lot"?null:k))}{zoom&&zoom!=="reman"&&zoom!=="shop"&&<span className="rc-s3-zoomed">{areaTitle(zoom)}</span>}</>:<>
       {seg("Time of day",[["day","Day"],["dusk","Dusk"],["night","Night"]],tod,k=>{setTod(k);A(a=>a.setTod(k));})}
       {seg("Walls",[["cut","Cutaway"],["up","Walls up"],["down","Walls down"]],walls,k=>{setWalls(k);A(a=>a.setWalls(k));})}
